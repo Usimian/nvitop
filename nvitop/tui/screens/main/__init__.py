@@ -15,11 +15,10 @@ from nvitop.tui.library import (
     Displayable,
     MessageBox,
     MouseEvent,
-    Selection,
     Snapshot,
 )
 from nvitop.tui.screens.base import BaseScreen, BaseSelectableScreen
-from nvitop.tui.screens.main.panels import DevicePanel, HostPanel, OrderName, ProcessPanel
+from nvitop.tui.screens.main.panels import DevicePanel, HostPanel
 
 
 if TYPE_CHECKING:
@@ -82,31 +81,17 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         self.host_panel.focused = False
         self.add_child(self.host_panel)
 
-        self.process_panel: ProcessPanel = ProcessPanel(
-            self.device_panel.leaf_devices,
-            compact,
-            filters,
-            win=win,
-            root=root,
-        )
-        self.process_panel.focused = False
-        self.add_child(self.process_panel)
-
-        self.selection: Selection = self.process_panel.selection
-
         self.no_unicode: bool = no_unicode
         self.device_panel.no_unicode = self.no_unicode
         self.host_panel.no_unicode = self.no_unicode
-        self.process_panel.no_unicode = self.no_unicode
         if no_unicode:
             self.host_panel.full_height = self.host_panel.height = self.host_panel.compact_height
 
         self.x, self.y = root.x, root.y
-        self.device_panel.x = self.host_panel.x = self.process_panel.x = self.x
+        self.device_panel.x = self.host_panel.x = self.x
         self.device_panel.y = self.y
         self.host_panel.y = self.device_panel.y + self.device_panel.height
-        self.process_panel.y = self.host_panel.y + self.host_panel.height
-        self.height = self.device_panel.height + self.host_panel.height + self.process_panel.height
+        self.height = self.device_panel.height + self.host_panel.height
 
     @property
     def compact(self) -> bool:
@@ -124,35 +109,28 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         self.width = n_term_cols - self.x
         self.device_panel.width = self.width
         self.host_panel.width = self.width
-        self.process_panel.width = self.width
 
         self.y = min(self.y, self.root.y)
         height = n_term_lines - self.y
         heights = [
             self.device_panel.full_height
-            + self.host_panel.full_height
-            + self.process_panel.full_height,
+            + self.host_panel.full_height,
             self.device_panel.compact_height
-            + self.host_panel.full_height
-            + self.process_panel.full_height,
+            + self.host_panel.full_height,
             self.device_panel.compact_height
-            + self.host_panel.compact_height
-            + self.process_panel.full_height,
+            + self.host_panel.compact_height,
         ]
         if self.mode == 'auto':
             self.compact = height < heights[0]
             self.host_panel.compact = height < heights[1]
-            self.process_panel.compact = height < heights[-1]
         else:
             self.compact = self.mode == 'compact'
             self.host_panel.compact = self.compact
-            self.process_panel.compact = self.compact
         self.device_panel.compact = self.compact
 
         self.device_panel.y = self.y
         self.host_panel.y = self.device_panel.y + self.device_panel.height
-        self.process_panel.y = self.host_panel.y + self.host_panel.height
-        height = self.device_panel.height + self.host_panel.height + self.process_panel.height
+        height = self.device_panel.height + self.host_panel.height
 
         if self.y < self.root.y and self.y + height < n_term_lines:
             self.y = min(self.root.y + self.root.height - height, self.root.y)
@@ -176,7 +154,7 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
     def poke(self) -> None:
         super().poke()
 
-        height = self.device_panel.height + self.host_panel.height + self.process_panel.height
+        height = self.device_panel.height + self.host_panel.height
         if self.height != height:
             self.update_size()
             self.need_redraw = True
@@ -212,50 +190,12 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
             self.root.update_size()
 
         def force_refresh() -> None:
-            select_clear()
-            host_begin()
             self.y = self.root.y
             self.root.update_size()
             self.root.need_redraw = True
 
         def screen_move(direction: int) -> None:
             self.move(direction)
-
-        def host_left() -> None:
-            self.process_panel.host_offset -= 2
-
-        def host_right() -> None:
-            self.process_panel.host_offset += 2
-
-        def host_begin() -> None:
-            self.process_panel.host_offset = -1
-
-        def host_end() -> None:
-            self.process_panel.host_offset = LARGE_INTEGER
-
-        def select_move(direction: int) -> None:
-            self.selection.move(direction=direction)
-
-        def select_clear() -> None:
-            self.selection.clear()
-
-        def tag() -> None:
-            self.selection.tag()
-            select_move(direction=+1)
-
-        def sort_by(order: OrderName, reverse: bool) -> None:
-            self.process_panel.order = order
-            self.process_panel.reverse = reverse
-            self.root.update_size()
-
-        def order_previous() -> None:
-            sort_by(order=ProcessPanel.ORDERS[self.process_panel.order].previous, reverse=False)
-
-        def order_next() -> None:
-            sort_by(order=ProcessPanel.ORDERS[self.process_panel.order].next, reverse=False)
-
-        def order_reverse() -> None:
-            sort_by(order=self.process_panel.order, reverse=not self.process_panel.reverse)
 
         keymaps = self.root.keymaps
 
@@ -275,69 +215,3 @@ class MainScreen(BaseSelectableScreen):  # pylint: disable=too-many-instance-att
         keymaps.bind('main', '<PageDown>', partial(screen_move, direction=+1))
         keymaps.alias('main', '<PageDown>', ']')
         keymaps.alias('main', '<PageDown>', '<A-J>')
-
-        keymaps.bind('main', '<Left>', host_left)
-        keymaps.alias('main', '<Left>', '<A-h>')
-        keymaps.bind('main', '<Right>', host_right)
-        keymaps.alias('main', '<Right>', '<A-l>')
-        keymaps.bind('main', '<C-a>', host_begin)
-        keymaps.alias('main', '<C-a>', '^')
-        keymaps.bind('main', '<C-e>', host_end)
-        keymaps.alias('main', '<C-e>', '$')
-        keymaps.bind('main', '<Up>', partial(select_move, direction=-1))
-        keymaps.alias('main', '<Up>', '<S-Tab>')
-        keymaps.alias('main', '<Up>', '<A-k>')
-        keymaps.bind('main', '<Down>', partial(select_move, direction=+1))
-        keymaps.alias('main', '<Down>', '<Tab>')
-        keymaps.alias('main', '<Down>', '<A-j>')
-        keymaps.bind('main', '<Home>', partial(select_move, direction=-(1 << 20)))
-        keymaps.bind('main', '<End>', partial(select_move, direction=+(1 << 20)))
-        keymaps.bind('main', '<Esc>', select_clear)
-        keymaps.bind('main', '<Space>', tag)
-
-        keymaps.bind(
-            'main',
-            'T',
-            partial(
-                MessageBox.confirm_sending_signal_to_processes,
-                signal='terminate',
-                screen=self,
-            ),
-        )
-        keymaps.bind(
-            'main',
-            'K',
-            partial(
-                MessageBox.confirm_sending_signal_to_processes,
-                signal='kill',
-                screen=self,
-            ),
-        )
-        keymaps.alias('main', 'K', 'k')
-        keymaps.bind(
-            'main',
-            '<C-c>',
-            partial(
-                MessageBox.confirm_sending_signal_to_processes,
-                signal='interrupt',
-                screen=self,
-            ),
-        )
-        keymaps.alias('main', '<C-c>', 'I')
-
-        keymaps.bind('main', ',', order_previous)
-        keymaps.alias('main', ',', '<')
-        keymaps.bind('main', '.', order_next)
-        keymaps.alias('main', '.', '>')
-        keymaps.bind('main', '/', order_reverse)
-        for name, order in ProcessPanel.ORDERS.items():
-            keymaps.bind(
-                'main',
-                f'o{order.bind_key.lower()}',
-                partial(sort_by, order=name, reverse=False),
-            )
-            keymaps.bind(
-                'main',
-                f'o{order.bind_key.upper()}',
-                partial(sort_by, order=name, reverse=True),
-            )

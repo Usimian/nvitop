@@ -463,17 +463,17 @@ class ProcessPanel(BaseSelectablePanel):  # pylint: disable=too-many-instance-at
                 username_width = wcslen(USERNAME)
                 hostname_width = wcslen(HOSTNAME)
                 offset = self.x + self.width - context_width - 2
-                self.addstr(self.y + 2, self.x + offset, USER_CONTEXT)
-                self.color_at(self.y + 2, self.x + offset, width=context_width, attr='bold')
+                self.addstr(self.y + 3, self.x + offset, USER_CONTEXT)
+                self.color_at(self.y + 3, self.x + offset, width=context_width, attr='bold')
                 self.color_at(
-                    self.y + 2,
+                    self.y + 3,
                     self.x + offset,
                     width=username_width,
                     fg=('yellow' if IS_SUPERUSER else 'magenta'),
                     attr='bold',
                 )
                 self.color_at(
-                    self.y + 2,
+                    self.y + 3,
                     self.x + offset + username_width + 1,
                     width=hostname_width,
                     fg='green',

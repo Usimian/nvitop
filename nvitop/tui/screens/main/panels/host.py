@@ -9,6 +9,8 @@ import threading
 import time
 from typing import TYPE_CHECKING, ClassVar
 
+import psutil
+
 from nvitop.tui.library import (
     NA,
     BufferedHistoryGraph,
@@ -67,6 +69,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         self.load_average: tuple[float, float, float] = (NA, NA, NA)  # type: ignore[assignment]
         self.virtual_memory: host.VirtualMemory = host.VirtualMemory()
         self.swap_memory: host.SwapMemory = host.SwapMemory()
+        self.disk_usage: object = None
         self._snapshot_daemon = threading.Thread(
             name='host-snapshot-daemon',
             target=self._snapshot_target,
@@ -145,7 +148,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                 interval=1.0,
                 width=20,
                 height=5,
-                upsidedown=False,
+                upsidedown=True,
                 baseline=0.0,
                 upperbound=100.0,
                 dynamic_bound=False,
@@ -155,7 +158,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                 interval=1.0,
                 width=20,
                 height=5,
-                upsidedown=True,
+                upsidedown=False,
                 baseline=0.0,
                 upperbound=100.0,
                 dynamic_bound=False,
@@ -170,7 +173,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
             interval=1.0,
             width=20,
             height=5,
-            upsidedown=False,
+            upsidedown=True,
             baseline=0.0,
             upperbound=100.0,
             dynamic_bound=False,
@@ -180,7 +183,7 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
             interval=1.0,
             width=20,
             height=5,
-            upsidedown=True,
+            upsidedown=False,
             baseline=0.0,
             upperbound=100.0,
             dynamic_bound=False,
@@ -203,6 +206,10 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
         self.cpu_percent = host.cpu_percent.history.last_value
         self.virtual_memory = host.virtual_memory.history.last_retval  # type: ignore[attr-defined]
         self.swap_memory = host.swap_memory.history.last_retval  # type: ignore[attr-defined]
+        try:
+            self.disk_usage = psutil.disk_usage('/')
+        except OSError:
+            pass
 
         total_memory_used = 0
         total_memory_total = 0
@@ -374,18 +381,18 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
                 gpu_utilization = self.average_gpu_utilization
 
             if self.TERM_256COLOR:
-                for i, (y, line) in enumerate(enumerate(gpu_memory_percent.graph, start=self.y)):
+                for i, (y, line) in enumerate(enumerate(gpu_utilization.graph, start=self.y)):
                     self.addstr(y, self.x + 79, line, self.get_fg_bg_attr(fg=1.0 - i / 4.0))
 
-                for i, (y, line) in enumerate(enumerate(gpu_utilization.graph, start=self.y + 6)):
+                for i, (y, line) in enumerate(enumerate(gpu_memory_percent.graph, start=self.y + 6)):
                     self.addstr(y, self.x + 79, line, self.get_fg_bg_attr(fg=i / 4.0))
             else:
-                self.color(fg=Device.color_of(gpu_memory_percent.last_value, type='memory'))
-                for y, line in enumerate(gpu_memory_percent.graph, start=self.y):
+                self.color(fg=Device.color_of(gpu_utilization.last_value, type='gpu'))
+                for y, line in enumerate(gpu_utilization.graph, start=self.y):
                     self.addstr(y, self.x + 79, line)
 
-                self.color(fg=Device.color_of(gpu_utilization.last_value, type='gpu'))
-                for y, line in enumerate(gpu_utilization.graph, start=self.y + 6):
+                self.color(fg=Device.color_of(gpu_memory_percent.last_value, type='memory'))
+                for y, line in enumerate(gpu_memory_percent.graph, start=self.y + 6):
                     self.addstr(y, self.x + 79, line)
 
         self.color_reset()
@@ -408,8 +415,8 @@ class HostPanel(BasePanel):  # pylint: disable=too-many-instance-attributes
             ),
         )
         if self.width >= 100:
-            self.addstr(self.y, self.x + 79, f' {gpu_memory_percent} ')
-            self.addstr(self.y + 10, self.x + 79, f' {gpu_utilization} ')
+            self.addstr(self.y, self.x + 79, f' {gpu_utilization} ')
+            self.addstr(self.y + 10, self.x + 79, f' {gpu_memory_percent} ')
 
     def destroy(self) -> None:
         super().destroy()

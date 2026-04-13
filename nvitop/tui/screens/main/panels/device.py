@@ -9,12 +9,16 @@ import threading
 import time
 from typing import TYPE_CHECKING, ClassVar
 
+import psutil
+
 from nvitop.tui.library import (
+    GiB,
     IS_WINDOWS,
     NA,
     Device,
     MigDevice,
     Snapshot,
+    bytes2human,
     colored,
     cut_string,
     make_bar_chart,
@@ -329,6 +333,16 @@ class DevicePanel(BasePanel):  # pylint: disable=too-many-instance-attributes
             selected_device = self.parent.selection.process.device  # type: ignore[union-attr]
         except AttributeError:
             selected_device = None
+
+        if draw_bars:
+            try:
+                disk = psutil.disk_usage('/')
+                disk_text = f' DSK: {bytes2human(disk.free, min_unit=GiB)} free ({100.0 - disk.percent:.1f}%) '
+            except OSError:
+                disk_text = ''
+            if disk_text:
+                self.color_reset()
+                self.addstr(self.y + 5 - int(self.compact), self.x + 79, disk_text)
 
         y_start = self.y + len(formats) + 5
         prev_device_index = self.snapshots[0].tuple_index
